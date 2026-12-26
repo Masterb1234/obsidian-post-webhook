@@ -1,6 +1,6 @@
 {
   "name": "obsidian-post-webhook",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "Send notes to webhook",
   "main": "main.js",
   "scripts": {
