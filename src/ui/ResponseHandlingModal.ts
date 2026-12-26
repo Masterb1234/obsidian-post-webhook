@@ -3,10 +3,12 @@ import { ResponseHandlingMode } from '../types';
 
 export class ResponseHandlingModal extends Modal {
   private mode: ResponseHandlingMode = 'append';
+  private wasSubmitted = false;
 
   constructor(
     app: App,
-    private onSubmit: (mode: ResponseHandlingMode, dontAskAgain: boolean) => void
+    private onSubmit: (mode: ResponseHandlingMode, dontAskAgain: boolean) => void,
+    private onCancel: () => void
   ) {
     super(app);
   }
@@ -34,17 +36,25 @@ export class ResponseHandlingModal extends Modal {
     new Setting(contentEl)
       .addButton(btn => btn
         .setButtonText('Cancel')
-        .onClick(() => this.close()))
+        .onClick(() => {
+          this.wasSubmitted = true;
+          this.onCancel();
+          this.close();
+        }))
       .addButton(btn => btn
         .setButtonText('Submit')
         .setCta()
         .onClick(() => {
+          this.wasSubmitted = true;
           this.onSubmit(this.mode, false);
           this.close();
         }));
   }
 
   onClose() {
+    if (!this.wasSubmitted) {
+      this.onCancel();
+    }
     const { contentEl } = this;
     contentEl.empty();
   }

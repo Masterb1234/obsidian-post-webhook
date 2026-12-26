@@ -184,14 +184,27 @@ export class WebhookService {
         let mode = webhook.responseHandling;
         
         if (mode === 'ask') {
-          const modalResult = await new Promise<{ mode: ResponseHandlingMode, dontAskAgain: boolean }>((resolve) => {
-            new ResponseHandlingModal(app, (mode, dontAskAgain) => {
-              resolve({ mode, dontAskAgain });
-            }).open();
+          type ModalResult =
+            | { cancelled: true }
+            | { cancelled: false; mode: ResponseHandlingMode; dontAskAgain: boolean };
+
+          const modalResult = await new Promise<ModalResult>((resolve) => {
+            new ResponseHandlingModal(
+              app,
+              (mode, dontAskAgain) => resolve({ cancelled: false, mode, dontAskAgain }),
+              () => resolve({ cancelled: true })
+            ).open();
           });
-          
+
+          if (modalResult.cancelled) {
+            return {
+              status: response.status,
+              text: processedResponse
+            };
+          }
+
           mode = modalResult.mode;
-          
+
           if (modalResult.dontAskAgain) {
             webhook.responseHandling = mode;
             await plugin.saveSettings();
