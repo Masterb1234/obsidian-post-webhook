@@ -140,20 +140,32 @@ export class ResponseHandler {
   }
 
   private static async processComplexJsonResponse(app: App, payload: { content: string, attachments: any[] }): Promise<string> {
-    const attachmentFolder = (app.vault as any).config?.attachmentFolderPath || 'attachments';
-    
-    try {
-      await app.vault.createFolder(attachmentFolder);
-    } catch (error) {
-      // Ignore error if folder already exists
+    const rawAttachmentFolder = (app.vault as any).config?.attachmentFolderPath || 'attachments';
+    const attachmentFolder = FileUtils.resolveAttachmentFolder(rawAttachmentFolder);
+
+    if (attachmentFolder) {
+      try {
+        await app.vault.createFolder(attachmentFolder);
+      } catch (error) {
+        // Ignore error if folder already exists
+      }
     }
 
     for (const attachment of payload.attachments) {
-      if (attachment.name && attachment.data) {
+      if (!attachment || typeof attachment !== 'object') {
+        continue;
+      }
+
+      if (attachment.name && typeof attachment.data === 'string') {
+        const resolved = FileUtils.buildSafeAttachmentPath(rawAttachmentFolder, attachment.name);
+        if (!resolved) {
+          console.warn(`Rejected unsafe attachment filename from webhook response: ${String(attachment.name)}`);
+          continue;
+        }
+
         try {
           const decodedData = Buffer.from(attachment.data, 'base64');
-          const filePath = `${attachmentFolder}/${attachment.name}`;
-          await app.vault.createBinary(filePath, decodedData);
+          await app.vault.createBinary(resolved.filePath, decodedData);
         } catch (error) {
           console.error(`Failed to process attachment ${attachment.name}:`, error);
         }
@@ -180,16 +192,22 @@ export class ResponseHandler {
     try {
       const buffer = await response.arrayBuffer;
       const filename = FileUtils.generateFilename(contentType);
-      const attachmentFolder = (app.vault as any).config?.attachmentFolderPath || 'attachments';
-      
-      try {
-        await app.vault.createFolder(attachmentFolder);
-      } catch (error) {
-        // Ignore error if folder already exists
+      const rawAttachmentFolder = (app.vault as any).config?.attachmentFolderPath || 'attachments';
+      const resolved = FileUtils.buildSafeAttachmentPath(rawAttachmentFolder, filename);
+      if (!resolved) {
+        throw new Error(`Invalid generated filename: ${filename}`);
+      }
+
+      if (resolved.folder) {
+        try {
+          await app.vault.createFolder(resolved.folder);
+        } catch (error) {
+          // Ignore error if folder already exists
+        }
       }
       
       const file = await app.vault.createBinary(
-        `${attachmentFolder}/${filename}`,
+        resolved.filePath,
         buffer
       );
 
